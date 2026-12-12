@@ -690,35 +690,19 @@
         animation: rise .25s ease-out
       }
     }
-
-    .word .big {
-      text-transform: capitalize
-    }
-
-    .word .big.long {
-      font-size: 1.4rem;
-      line-height: 1.3;
-      font-weight: 700;
-      text-transform: none
-    }
-
-    .bigword {
-      text-transform: capitalize
-    }
-
-    .bigword.long {
-      font-size: 1rem;
-      line-height: 1.3;
-      font-weight: 700;
-      text-transform: none
-    }
+  .word .big{text-transform:capitalize}
+    .word .big.long{font-size:1.4rem;line-height:1.3;font-weight:700;text-transform:none}
+    .bigword{text-transform:capitalize}
+    .bigword.long{font-size:1rem;line-height:1.3;font-weight:700;text-transform:none}
+  @keyframes tumble{0%{transform:rotate(-14deg) translateY(0)}25%{transform:rotate(12deg) translateY(-8px)}50%{transform:rotate(-10deg) translateY(0)}75%{transform:rotate(16deg) translateY(-6px)}100%{transform:rotate(-14deg) translateY(0)}}
+    @media (prefers-reduced-motion:no-preference){.die.rolling{animation:tumble .3s linear infinite}}
   </style>
 </head>
 
 <body>
   <main id="app"></main>
   <script>
-    const WORDS_URL = 'data/odd_one_out_words_5000.json';
+    const WORDS_URL = 'odd_one_out_words_5000_reviewed.json';
     const FALLBACK = [
       { word_a: 'coffee', word_b_groups: [{ word_b: 'tea' }], hint: 'Hot drinks people have at breakfast or in a cafe.' },
       { word_a: 'guitar', word_b_groups: [{ word_b: 'ukulele' }], hint: 'Stringed instruments played at home or in a band.' },
@@ -779,7 +763,8 @@
     function snap() { const r = S.round, sc = S.screen === 'scores'; return Object.assign({ screen: S.screen, roundNo: S.roundNo, players: S.players, looks: S.looks, seen: S.seen, target: S.target, mode: S.mode, first: r ? r.first : -1, k: r ? r.imps.length : 1, pk: S.pk || 0, pi: S.pi }, sc ? { word: r.word, decoy: r.decoy, hint: r.hint, imps: r.imps, gains: r.gains, result: r.result } : {}) }
     function bcast() { if (S.net !== 'host') return; const m = { t: 's', s: snap() }; Object.values(conns).forEach(c => c.send(m)) }
     function applyPub(p) {
-      if (p.roundNo !== S.roundNo) { S.priv = null; S.revealed = false; S.eye = [] }
+      if (S.rolling && p.first >= 0) { S.rolling = false; rollLand() }
+      if (p.roundNo !== S.roundNo) { S.priv = null; S.revealed = false; S.eye = []; S.rolling = false }
       if (p.screen === 'vote' && S.screen !== 'vote') { S.picks = []; S.voted = false }
       if (p.pk > (S.pk || 0) && p.pi !== S.me) playSound(p.pi);
       S.lastPub = p; const pr = S.priv, im = pr && pr.imp;
@@ -833,6 +818,7 @@
       else if (m.t === 'lobby') { setLobby(m.names); S.screen = 'lobby'; draw() }
       else if (m.t === 'full') { leave(); S.err = 'That room is full or already playing.'; S.screen = 'room'; draw() }
       else if (m.t === 'priv') { S.priv = m; S.revealed = true; applyPub(S.lastPub); draw() }
+      else if (m.t === 'roll') { startRoll(true) }
       else if (m.t === 's') { applyPub(m.s); if (S.screen !== 'reveal') draw() }
     }
     function hostPeek(i) {
@@ -848,6 +834,25 @@
       if (hit === k) { S.screen = 'guess'; bcast(); draw() } else award('survived', hit ? 'partial' : 'wrong');
     }
     async function bnTr(w) { try { const r = await fetch('https://api.mymemory.translated.net/get?q=' + encodeURIComponent(w) + '&langpair=en|bn'); const j = await r.json(); return j.responseStatus == 200 ? j.responseData.translatedText : '' } catch (e) { return '' } }
+    function rollTick() { if (!S.sound) return; const c = audio(); if (!c) return; const t = c.currentTime + .01; tone(500 + rnd(500), t, .04, 'square', null, .06); tone(120 + rnd(80), t, .06, 'triangle', null, .15) }
+    function rollLand() { if (!S.sound) return; const c = audio(); if (!c) return; const t = c.currentTime + .02; tone(160, t, .2, 'sine', 55, .5); tone(659, t + .12, .3, 'sine', null, .2); tone(880, t + .2, .4, 'sine', null, .2) }
+    function startRoll(remote) {
+      if (S.rolling || !S.round || S.round.first >= 0) return;
+      audio(); S.rolling = true; if (S.screen === 'dash') draw();
+      if (!remote && S.net === 'host') Object.values(conns).forEach(c => c.send({ t: 'roll' }));
+      let d = 45;
+      const step = () => {
+        if (!S.rolling) return;
+        const el = document.querySelector('.die'); if (el) el.textContent = 1 + rnd(S.players.length);
+        rollTick(); d *= 1.16;
+        if (d < 250) setTimeout(step, d);
+        else if (!remote) {
+          let f; do { f = rnd(S.players.length) } while (S.mode === 'hard' && S.round.imps.includes(f));
+          S.round.first = f; S.rolling = false; rollLand(); bcast(); if (S.screen === 'dash') draw();
+        } else setTimeout(() => { if (S.rolling) { S.rolling = false; if (S.screen === 'dash') draw() } }, 3000);
+      };
+      step();
+    }
     function startGame() {
       S.players = S.names.map((n, i) => ({ name: (n.trim() || 'Player ' + (i + 1)), score: 0 }));
       S.roundNo = 0; save(); keepAwake(); loadWords().then(newRound);
@@ -859,7 +864,7 @@
       const n = S.players.length, k = effImps(), imps = [];
       while (imps.length < k) { const x = rnd(n); if (!imps.includes(x)) imps.push(x) }
       S.round = { word: e.word_a, decoy: wb, hint: e.hint, imps, first: -1, result: null, gains: [] };
-      S.roundNo++; S.looks = S.players.map(() => 0); S.seen = []; S.picks = []; S.eye = []; S.votes = {}; S.revealed = false; S.screen = 'dash'; bcast(); draw();
+      S.roundNo++; S.looks = S.players.map(() => 0); S.seen = []; S.picks = []; S.eye = []; S.votes = {}; S.rolling = false; S.revealed = false; S.screen = 'dash'; bcast(); draw();
     }
     function award(kind, why) {
       const r = S.round, pl = S.players, k = r.imps.length, imp = k > 1 ? 'Imposters' : 'Imposter';
@@ -920,7 +925,7 @@
         h += `<div class="screen stack"><div><h2>Tap your name to see your word</h2><p class="muted" style="margin-top:6px">${k > 1 ? '2 imposters' : '1 imposter'} among ${pl.length} players. You can look again, but every look is counted${S.sound ? ' and plays your sound' : ''}.</p></div>`;
         h += `<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${pl.length}" aria-valuenow="${S.seen.length}"><i style="width:${S.seen.length / pl.length * 100}%"></i></div>`;
         h += `<div class="tiles">${pl.map((p, i) => { const s = S.seen.includes(i); const oth = S.net && i !== S.me, n = S.looks[i] || 0; return `<div class="tw"><button class="tile ${s ? 'seen' : ''}" data-act="open" data-i="${i}" ${oth ? 'disabled' : ''}>${av(i)}<span class="nm">${esc(p.name)}</span><span class="st">${oth ? (s ? 'Has looked' : 'Not yet') : s ? 'Seen your word' : 'Tap to look'}</span></button><span class="eye ${n >= 3 ? 'warn' : ''}" role="img" aria-label="${esc(p.name)} looked ${n} ${n === 1 ? 'time' : 'times'}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><b>${n}</b></span></div>` }).join('')}</div>`;
-        h += r.first < 0 ? `<div class="card"><p><b>Who starts the clues?</b></p><button class="mint" style="margin-top:10px;width:100%" data-act="roll" ${S.net === 'guest' ? 'disabled' : ''}>Roll the dice</button></div></div>` : `<div class="card row"><span class="die">${r.first + 1}</span><div><p><b>${esc(pl[r.first].name)}</b> starts the clues.</p><p class="muted" style="margin-top:4px">One word each, as many times as you like.${S.mode === 'hard' ? ' On Hard, the starter is never an imposter.' : ''}</p></div></div></div>`;
+        h += S.rolling ? `<div class="card row"><span class="die rolling">?</span><div><p><b>Rolling…</b></p><p class="muted" style="margin-top:4px">Who gets to start the clues?</p></div></div></div>` : r.first < 0 ? `<div class="card"><p><b>Who starts the clues?</b></p><button class="mint" style="margin-top:10px;width:100%" data-act="roll" ${S.net === 'guest' ? 'disabled' : ''}>Roll the dice</button></div></div>` : `<div class="card row"><span class="die">${r.first + 1}</span><div><p><b>${esc(pl[r.first].name)}</b> starts the clues.</p><p class="muted" style="margin-top:4px">One word each, as many times as you like.${S.mode === 'hard' ? ' On Hard, the starter is never an imposter.' : ''}</p></div></div></div>`;
         h += `<div class="dock"><button class="primary" data-act="tovote" ${left || S.net === 'guest' ? 'disabled' : ''}>${S.net === 'guest' ? 'The host starts the vote' : left ? (left === 1 ? '1 player hasn’t looked yet' : left + ' players haven’t looked yet') : 'Everyone’s ready, go to vote'}</button></div>`;
       }
       else if (S.screen === 'reveal') {
@@ -997,7 +1002,7 @@
       else if (a === 'create') create();
       else if (a === 'join') join();
       else if (a === 'rstart') { S.names = S.lobby.slice(); startGame(); }
-      else if (a === 'roll') { let f; do { f = rnd(S.players.length) } while (S.mode === 'hard' && S.round.imps.includes(f)); S.round.first = f; bcast(); draw(); }
+      else if (a === 'roll') { startRoll(false); }
       else if (a === 'bn') { b.textContent = '…'; b.lang = 'bn'; bnTr(b.dataset.w).then(t => { b.textContent = t || 'Translation unavailable' }); }
       else if (a === 'tovote') { S.picks = []; S.votes = {}; S.voted = false; S.screen = 'vote'; bcast(); draw(); }
       else if (a === 'toggle') { const k = S.round.imps.length, x = S.picks.indexOf(i); if (x >= 0) S.picks.splice(x, 1); else { if (S.picks.length >= k) S.picks.shift(); S.picks.push(i); } draw(); }
