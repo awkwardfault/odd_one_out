@@ -833,7 +833,25 @@
       S.picks = o.slice(0, k).map(x => x[1]); const hit = S.picks.filter(x => r.imps.includes(x)).length;
       if (hit === k) { S.screen = 'guess'; bcast(); draw() } else award('survived', hit ? 'partial' : 'wrong');
     }
-    async function bnTr(w) { try { const r = await fetch('https://api.mymemory.translated.net/get?q=' + encodeURIComponent(w) + '&langpair=en|bn'); const j = await r.json(); return j.responseStatus == 200 ? j.responseData.translatedText : '' } catch (e) { return '' } }
+    let BN_DICT = {}; const BN_CACHE = {};
+    fetch('data/bengali_words.json').then(r => r.ok ? r.json() : {}).then(d => { BN_DICT = d || {} }).catch(() => { });
+    async function bnTr(w) {
+      const k = w.toLowerCase().trim();
+      if (BN_DICT[k]) return BN_DICT[k];
+      if (BN_CACHE[k]) return BN_CACHE[k];
+      const tries = [
+        async () => { const r = await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=bn&dt=t&q=' + encodeURIComponent(k)); const j = await r.json(); return j[0].map(x => x[0]).join('') },
+        async () => { const r = await fetch('https://lingva.ml/api/v1/en/bn/' + encodeURIComponent(k)); const j = await r.json(); return j.translation }
+      ];
+      for (const f of tries) {
+        try {
+          let t = ((await f()) || '').trim();
+          if (!/\s/.test(k)) t = t.replace(/[।.]+$/, '');
+          if (/[\u0980-\u09FF]/.test(t)) return BN_CACHE[k] = t;
+        } catch (e) { }
+      }
+      return '';
+    }
     function rollTick() { if (!S.sound) return; const c = audio(); if (!c) return; const t = c.currentTime + .01; tone(500 + rnd(500), t, .04, 'square', null, .06); tone(120 + rnd(80), t, .06, 'triangle', null, .15) }
     function rollLand() { if (!S.sound) return; const c = audio(); if (!c) return; const t = c.currentTime + .02; tone(160, t, .2, 'sine', 55, .5); tone(659, t + .12, .3, 'sine', null, .2); tone(880, t + .2, .4, 'sine', null, .2) }
     function startRoll(remote) {
