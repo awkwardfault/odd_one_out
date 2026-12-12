@@ -702,7 +702,7 @@
 <body>
   <main id="app"></main>
   <script>
-    const WORDS_URL = 'odd_one_out_words_5000.json';
+    const WORDS_URL = 'data/odd_one_out_words_5000.json';
     const FALLBACK = [
       { word_a: 'coffee', word_b_groups: [{ word_b: 'tea' }], hint: 'Hot drinks people have at breakfast or in a cafe.' },
       { word_a: 'guitar', word_b_groups: [{ word_b: 'ukulele' }], hint: 'Stringed instruments played at home or in a band.' },
@@ -712,11 +712,18 @@
     ];
     let WORDS = FALLBACK, wordsP = null;
     function loadWords() {
-      return wordsP || (wordsP = fetch(WORDS_URL).then(r => { if (!r.ok) throw 0; return r.json() }).then(d => {
+      return wordsP || (wordsP = fetch(WORDS_URL).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() }).then(d => {
         const e = (d.entries || []).filter(x => x.word_a && x.word_b_groups && x.word_b_groups.length);
-        if (e.length) WORDS = e;
-      }).catch(() => { }));
+        if (!e.length) throw new Error('the file has no usable entries');
+        WORDS = e; S.wordsMsg = { ok: true, n: e.length };
+      }).catch(err => { S.wordsMsg = { ok: false, why: (err && err.message) || 'request failed' } }).then(() => { if (S.screen === 'home') draw() }));
     }
+    const wordsLine = () => {
+      const m = S.wordsMsg, u = new URL(WORDS_URL, location.href).href;
+      if (!m) return '<p class="hint">Loading words…</p>';
+      if (m.ok) return `<p class="hint">${m.n.toLocaleString()} words loaded</p>`;
+      return `<p class="hint" style="color:var(--coral)">Couldn’t load the word list (${esc(m.why)}). Only 5 built-in words will appear. ${location.protocol === 'file:' ? 'Open the game from your website or a local server, not by double-clicking the file.' : 'Tried: ' + esc(u)}</p>`;
+    };
     loadWords();
     const MODES = [['easy', 'Easy'], ['med', 'Medium'], ['hard', 'Hard']];
     const modeHint = () => ({ easy: 'Imposters get a short explanation of what the word is about.', med: 'Imposters get a related word as a hint.', hard: 'Imposters get nothing, and the dice never picks them to start.' })[S.mode];
@@ -910,7 +917,7 @@
       const r = S.round, pl = S.players; let h = '';
       if (S.net === 'guest' && S.screen === 'guess') { $.innerHTML = topbar() + '<div class="screen stack"><span class="tag imp">Imposter caught</span><h2>One last guess</h2><p class="muted">The imposter says the word out loud. The host records the result.</p></div>'; return }
       if (S.screen === 'home') {
-        h += `<div class="screen stack" style="gap:14px;padding-top:12px"><h1>Odd One Out</h1><p class="muted">Everyone knows the word except the imposter.</p><div class="card"><h3>Classic</h3><p class="muted">One phone, passed around the table.</p></div><div class="card"><h3>Room</h3><p class="muted">Everyone plays on their own phone with a 4-letter room code.</p></div>${S.err ? `<p style="color:var(--coral)">${esc(S.err)}</p>` : ''}</div><div class="dock"><button class="primary" data-act="classic">Play classic</button><button class="mint" data-act="roomgo">Play in a room</button></div>`;
+        h += `<div class="screen stack" style="gap:14px;padding-top:12px"><h1>Odd One Out</h1><p class="muted">Everyone knows the word except the imposter.</p><div class="card"><h3>Classic</h3><p class="muted">One phone, passed around the table.</p></div><div class="card"><h3>Room</h3><p class="muted">Everyone plays on their own phone with a 4-letter room code.</p></div>${wordsLine()}${S.err ? `<p style="color:var(--coral)">${esc(S.err)}</p>` : ''}</div><div class="dock"><button class="primary" data-act="classic">Play classic</button><button class="mint" data-act="roomgo">Play in a room</button></div>`;
       }
       else if (S.screen === 'room') {
         h += `<div class="screen stack"><h2>Play in a room</h2><p class="muted">One person creates a room. Everyone else joins with its code.</p><input type="text" id="myname" maxlength="14" placeholder="Your name" value="${esc(S.myName || '')}" aria-label="Your name"><button class="primary" data-act="create">Create a room</button><div class="row"><input class="grow" type="text" id="code" maxlength="4" placeholder="Room code" value="${esc(S.codeIn || '')}" aria-label="Room code" autocapitalize="characters"><button class="mint" data-act="join">Join</button></div><p style="color:var(--coral)">${esc(S.err || '')}</p></div><div class="dock"><button class="ghost" data-act="home">Back</button></div>`;
