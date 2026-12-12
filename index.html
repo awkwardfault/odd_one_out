@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Odd One Out</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a1a5e">
+<meta name="description" content="A pass-and-play word imposter game for 4 to 8 players on one phone.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#2a1a5e; --bg2:#3a2680; --paper:#f4f0ff; --ink:#1c1038;
+  --coral:#ff5c7a; --mint:#5ce1b9; --muted:#b9aee6;
+  --display:'Bricolage Grotesque','Trebuchet MS',system-ui,sans-serif;
+  --body:'Figtree',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--paper);font-family:var(--body);font-size:17px;line-height:1.45}
+body{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:460px;margin:0 auto;padding:28px 20px 40px;min-height:100vh;display:flex;flex-direction:column;gap:18px}
+h1,h2{font-family:var(--display);font-weight:800;margin:0;line-height:1.05;letter-spacing:-.02em}
+h1{font-size:3rem} h2{font-size:2rem}
+p{margin:0}
+.muted{color:var(--muted)}
+.row{display:flex;gap:10px;align-items:center}
+.grow{flex:1}
+.stack{display:flex;flex-direction:column;gap:10px}
+button,input{font:inherit}
+button{cursor:pointer;border:0;border-radius:16px;padding:16px 18px;font-weight:700;color:var(--ink);background:var(--paper);min-height:54px}
+button:active{transform:scale(.98)}
+button.primary{background:var(--coral);color:#fff;font-size:1.1rem}
+button.mint{background:var(--mint)}
+button.ghost{background:transparent;color:var(--paper);border:2px solid var(--bg2)}
+button.small{min-height:44px;padding:10px 14px;border-radius:12px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+input[type=text]{width:100%;padding:14px 16px;border-radius:14px;border:2px solid var(--bg2);background:var(--bg2);color:var(--paper);min-height:52px}
+input::placeholder{color:var(--muted)}
+.seg{display:flex;background:var(--bg2);border-radius:14px;padding:4px;gap:4px}
+.seg button{flex:1;background:transparent;color:var(--paper);min-height:46px;padding:8px}
+.seg button[aria-pressed=true]{background:var(--paper);color:var(--ink)}
+.label{font-weight:700;margin-bottom:6px}
+.hint{font-size:.9rem;color:var(--muted)}
+.card{background:var(--bg2);border-radius:20px;padding:18px}
+.word{
+  background:var(--paper);color:var(--ink);border-radius:24px;min-height:260px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;
+  padding:24px;border-bottom:8px solid var(--coral);transform:rotate(-1.5deg);width:100%;
+}
+.word.hidden{background:var(--bg2);color:var(--muted);border-bottom-color:var(--bg2);border:2px dashed var(--muted)}
+.word .big{font-family:var(--display);font-weight:800;font-size:2.6rem;line-height:1.05;overflow-wrap:anywhere}
+.word .small{font-size:.95rem;opacity:.75}
+.score{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-radius:14px;background:var(--bg2)}
+.score b{font-family:var(--display);font-size:1.4rem}
+.pill{display:inline-block;padding:4px 12px;border-radius:999px;background:var(--mint);color:var(--ink);font-weight:700;font-size:.9rem}
+.pill.bad{background:var(--coral);color:#fff}
+ol.rules{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:8px}
+.spacer{flex:1}
+@media (prefers-reduced-motion:no-preference){.word{transition:transform .2s}.word:active{transform:rotate(0)}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const PAIRS=[
+["Coffee","Tea"],["Pizza","Flatbread"],["Cat","Fox"],["Guitar","Ukulele"],["Beach","Lake"],
+["Doctor","Nurse"],["Football","Rugby"],["Bicycle","Scooter"],["Rain","Drizzle"],["Castle","Palace"],
+["Sofa","Armchair"],["Burger","Sandwich"],["River","Stream"],["Piano","Keyboard"],["Soccer","Futsal"],
+["Moon","Sun"],["Jacket","Hoodie"],["Cinema","Theatre"],["Chocolate","Caramel"],["Train","Tram"],
+["Lion","Tiger"],["Pasta","Noodles"],["Novel","Diary"],["Wedding","Birthday"],["Mango","Peach"],
+["School","University"],["Bus","Taxi"],["Pillow","Cushion"],["Ice cream","Frozen yogurt"],["Mountain","Hill"],
+["Pen","Marker"],["Pilot","Driver"],["Lipstick","Lip balm"],["Soup","Stew"],["Camera","Phone"],
+["Horse","Donkey"],["Spoon","Ladle"],["Rice","Couscous"],["Bakery","Cafe"],["Fireworks","Sparklers"]
+];
+const MAX=8, MIN=4;
+let S={screen:'setup',names:['','','',''],mode:'near',target:5,players:[],round:null,used:[],view:0,revealed:false};
+try{const saved=JSON.parse(localStorage.getItem('ooo')||'null');if(saved&&Array.isArray(saved.names)){S.names=saved.names.slice(0,MAX);while(S.names.length<MIN)S.names.push('');S.mode=saved.mode||'near';S.target=saved.target||5;}}catch(e){}
+function save(){try{localStorage.setItem('ooo',JSON.stringify({names:S.names,mode:S.mode,target:S.target}))}catch(e){}}
+const $=document.getElementById('app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rnd=n=>Math.floor(Math.random()*n);
+
+function startGame(){
+  S.players=S.names.map((n,i)=>({name:(n.trim()||'Player '+(i+1)),score:0}));
+  save();newRound();
+}
+function newRound(){
+  let i;do{i=rnd(PAIRS.length)}while(S.used.includes(i)&&S.used.length<PAIRS.length);
+  S.used.push(i);if(S.used.length>=PAIRS.length)S.used=[];
+  const p=PAIRS[i].slice();if(Math.random()<.5)p.reverse();
+  S.round={word:p[0],decoy:p[1],imp:rnd(S.players.length),first:rnd(S.players.length),result:null};
+  S.view=0;S.revealed=false;S.screen='pass';draw();
+}
+function award(kind){
+  const r=S.round,pl=S.players;
+  if(kind==='survived'){pl[r.imp].score+=2;r.result={text:'The imposter got away.',gain:pl[r.imp].name+' +2'};}
+  else if(kind==='stole'){pl[r.imp].score+=1;r.result={text:'Caught, but they guessed the word.',gain:pl[r.imp].name+' +1'};}
+  else{pl.forEach((p,i)=>{if(i!==r.imp)p.score+=1});r.result={text:'Imposter caught and the word was missed.',gain:'Everyone else +1'};}
+  S.screen='scores';draw();
+}
+function winner(){const m=Math.max(...S.players.map(p=>p.score));return m>=S.target?S.players.filter(p=>p.score===m):null}
+
+function draw(){
+  const r=S.round,pl=S.players;let h='';
+  if(S.screen==='setup'){
+    h+=`<h1>Odd One Out</h1><p class="muted">One phone, passed around the table. Everyone knows the word except one player.</p>`;
+    h+=`<div class="stack"><div class="label">Players (${MIN} to ${MAX})</div>`;
+    S.names.forEach((n,i)=>{h+=`<div class="row"><input type="text" maxlength="14" data-name="${i}" placeholder="Player ${i+1}" value="${esc(n)}" aria-label="Player ${i+1} name">${S.names.length>MIN?`<button class="ghost small" data-act="rm" data-i="${i}" aria-label="Remove player ${i+1}">Remove</button>`:''}</div>`});
+    if(S.names.length<MAX)h+=`<button class="ghost" data-act="add">Add player</button>`;
+    h+=`</div>`;
+    h+=`<div><div class="label">What the imposter sees</div><div class="seg"><button data-act="mode" data-v="near" aria-pressed="${S.mode==='near'}">A similar word</button><button data-act="mode" data-v="blank" aria-pressed="${S.mode==='blank'}">Nothing</button></div><p class="hint" style="margin-top:6px">${S.mode==='near'?'Easier to bluff: they may not know they are the imposter right away.':'Hard mode: the imposter has to guess the word from the clues.'}</p></div>`;
+    h+=`<div><div class="label">Points to win</div><div class="seg">${[3,5,7].map(v=>`<button data-act="target" data-v="${v}" aria-pressed="${S.target===v}">${v}</button>`).join('')}</div></div>`;
+    h+=`<div class="spacer"></div><button class="primary" data-act="start">Start game</button>`;
+  }
+  else if(S.screen==='pass'){
+    const p=pl[S.view];
+    if(!S.revealed){
+      h+=`<p class="muted">Player ${S.view+1} of ${pl.length}</p><h2>Pass the phone to ${esc(p.name)}</h2><p class="muted">Make sure nobody else can see the screen.</p><div class="spacer"></div><button class="primary" data-act="peek">I’m ${esc(p.name)}, show my word</button>`;
+    }else{
+      const isImp=S.view===r.imp;
+      let big,small;
+      if(!isImp){big=r.word;small='Give clues that fit this word without saying it.';}
+      else if(S.mode==='near'){big=r.decoy;small='Blend in. Everyone else may have a different word.';}
+      else{big='No word';small='You are the imposter. Work out the word from the clues.';}
+      h+=`<p class="muted">${esc(p.name)}, this is yours</p><div class="word"><div class="big">${esc(big)}</div><div class="small">${esc(small)}</div></div><div class="spacer"></div><button class="primary" data-act="hide">Hide it and pass on</button>`;
+    }
+  }
+  else if(S.screen==='play'){
+    h+=`<h2>Clue time</h2><div class="card"><p><b>${esc(pl[r.first].name)}</b> starts. Then go clockwise.</p></div>`;
+    h+=`<ol class="rules"><li>Say one word that hints at your word.</li><li>Look at the person on your left while you say it.</li><li>Go around twice. No repeating a clue that was already said.</li><li>Talk it over for as long as you like.</li></ol>`;
+    h+=`<div class="spacer"></div><button class="primary" data-act="tovote">Ready to vote</button>`;
+  }
+  else if(S.screen==='vote'){
+    h+=`<h2>Point on three</h2><p class="muted">Everyone points at who they think is the imposter. Tap the player with the most votes.</p><div class="stack">`;
+    pl.forEach((p,i)=>{h+=`<button data-act="accuse" data-i="${i}">${esc(p.name)}</button>`});
+    h+=`<button class="ghost" data-act="accuse" data-i="-1">Tie, no majority</button></div>`;
+  }
+  else if(S.screen==='guess'){
+    h+=`<h2>${esc(pl[r.imp].name)} was the imposter</h2><p class="muted">One chance to steal the win. ${esc(pl[r.imp].name)}, say the secret word out loud.</p><div class="card"><p class="hint">The real word</p><p style="font-family:var(--display);font-size:2rem;font-weight:800">${esc(r.word)}</p></div><div class="spacer"></div><p class="muted">Did they say it?</p><div class="stack"><button class="mint" data-act="guessed" data-v="1">Yes, they got it</button><button data-act="guessed" data-v="0">No, they missed</button></div>`;
+  }
+  else if(S.screen==='scores'){
+    const w=winner();
+    h+=`<span class="pill ${r.result.text.startsWith('The imposter got')||r.result.text.startsWith('Caught, but')?'bad':''}">${esc(r.result.gain)}</span><h2>${esc(r.result.text)}</h2>`;
+    h+=`<p class="muted">The imposter was <b style="color:var(--paper)">${esc(pl[r.imp].name)}</b>. The word was <b style="color:var(--paper)">${esc(r.word)}</b>${S.mode==='near'?`, their word was <b style="color:var(--paper)">${esc(r.decoy)}</b>`:''}.</p>`;
+    h+=`<div class="stack">`;
+    [...pl].sort((a,b)=>b.score-a.score).forEach(p=>{h+=`<div class="score"><span>${esc(p.name)}</span><b>${p.score}</b></div>`});
+    h+=`</div>`;
+    if(w)h+=`<div class="card"><h2>${w.map(x=>esc(x.name)).join(' and ')} won</h2><p class="muted">First to ${S.target} points.</p></div>`;
+    h+=`<div class="spacer"></div>`;
+    h+=w?`<button class="primary" data-act="again">Play again with the same players</button><button class="ghost" data-act="setup">Change players</button>`:`<button class="primary" data-act="next">Next round</button><button class="ghost" data-act="setup">End game</button>`;
+  }
+  $.innerHTML=h;
+  if(S.screen!=='setup')window.scrollTo(0,0);
+}
+
+$.addEventListener('input',e=>{const i=e.target.dataset.name;if(i!==undefined){S.names[+i]=e.target.value;save();}});
+$.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const a=b.dataset.act,v=b.dataset.v,i=+b.dataset.i;
+  if(a==='add'&&S.names.length<MAX){S.names.push('');draw();}
+  else if(a==='rm'){S.names.splice(i,1);save();draw();}
+  else if(a==='mode'){S.mode=v;save();draw();}
+  else if(a==='target'){S.target=+v;save();draw();}
+  else if(a==='start')startGame();
+  else if(a==='peek'){S.revealed=true;draw();}
+  else if(a==='hide'){S.revealed=false;S.view++;if(S.view>=S.players.length)S.screen='play';draw();}
+  else if(a==='tovote'){S.screen='vote';draw();}
+  else if(a==='accuse'){if(i===S.round.imp){S.screen='guess';draw();}else award('survived');}
+  else if(a==='guessed')award(v==='1'?'stole':'caught');
+  else if(a==='next')newRound();
+  else if(a==='again'){S.players.forEach(p=>p.score=0);newRound();}
+  else if(a==='setup'){S.screen='setup';draw();}
+});
+draw();
+</script>
+</body>
+</html>
