@@ -69,6 +69,8 @@ input::placeholder{color:var(--muted)}
 .tile .st{font-size:.85rem;color:var(--muted)}
 .tile.seen{border-color:var(--mint)}
 .tile.seen .st{color:var(--mint);font-weight:700}
+.tile .st.warn{color:var(--coral);font-weight:700}
+button.avbtn{background:none;padding:0;min-height:0;border-radius:50%;flex:none}
 .progress{height:8px;border-radius:4px;background:var(--bg2);overflow:hidden}
 .progress i{display:block;height:100%;background:var(--mint);transition:width .3s}
 .hero{border-radius:24px;padding:22px;display:flex;flex-direction:column;gap:8px}
@@ -117,9 +119,29 @@ const PAIRS=[
 ];
 const COLORS=['#ff5c7a','#5ce1b9','#ffd166','#6cb4ff','#c79bff','#ff9a5c','#9be564','#ff8fd8'];
 const MAX=8, MIN=4;
-let S={screen:'setup',names:['','','',''],mode:'near',target:5,impCount:1,players:[],round:null,used:[],roundNo:0,peekIdx:0,revealed:false,seen:[],picks:[]};
-try{const sv=JSON.parse(localStorage.getItem('ooo3')||'null');if(sv&&Array.isArray(sv.names)){S.names=sv.names.slice(0,MAX);while(S.names.length<MIN)S.names.push('');S.mode=sv.mode||'near';S.target=sv.target||5;S.impCount=sv.impCount||1;}}catch(e){}
-function save(){try{localStorage.setItem('ooo3',JSON.stringify({names:S.names,mode:S.mode,target:S.target,impCount:S.impCount}))}catch(e){}}
+let S={screen:'setup',names:['','','',''],mode:'near',target:5,impCount:1,players:[],round:null,used:[],roundNo:0,peekIdx:0,revealed:false,seen:[],looks:[],sound:true,picks:[]};
+try{const sv=JSON.parse(localStorage.getItem('ooo3')||'null');if(sv&&Array.isArray(sv.names)){S.names=sv.names.slice(0,MAX);while(S.names.length<MIN)S.names.push('');S.mode=sv.mode||'near';S.target=sv.target||5;S.impCount=sv.impCount||1;S.sound=sv.sound!==false;}}catch(e){}
+function save(){try{localStorage.setItem('ooo3',JSON.stringify({names:S.names,mode:S.mode,target:S.target,impCount:S.impCount,sound:S.sound}))}catch(e){}}
+let AC=null;
+function audio(){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();}catch(e){}return AC}
+function tone(f,t,d,type,f2,vol){
+  const o=AC.createOscillator(),g=AC.createGain();
+  o.type=type||'sine';o.frequency.setValueAtTime(f,t);
+  if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol||.25,t+.015);g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d+.03);
+}
+const SOUNDS=[
+  t=>{[523,659,784].forEach((f,k)=>tone(f,t+k*.09,.24,'sine'))},
+  t=>{tone(440,t,.1,'square',null,.1);tone(660,t+.11,.14,'square',null,.1)},
+  t=>tone(300,t,.32,'sine',900),
+  t=>tone(1200,t,.3,'sawtooth',200,.1),
+  t=>{tone(880,t,.4,'sine');tone(1320,t+.08,.4,'sine',null,.15)},
+  t=>{tone(160,t,.18,'sine',50,.45);tone(110,t+.16,.22,'sine',45,.45)},
+  t=>{tone(440,t,.16,'triangle');tone(554,t+.1,.16,'triangle');tone(440,t+.2,.22,'triangle')},
+  t=>{tone(180,t,.12,'sawtooth',null,.1);tone(150,t+.14,.2,'sawtooth',null,.1)}
+];
+function playSound(i,force){if(!S.sound&&!force)return;const c=audio();if(!c)return;try{SOUNDS[i%SOUNDS.length](c.currentTime+.02)}catch(e){}}
 async function keepAwake(){try{if(navigator.wakeLock)await navigator.wakeLock.request('screen')}catch(e){}}
 const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 const $=document.getElementById('app');
@@ -140,7 +162,7 @@ function newRound(){
   const n=S.players.length,k=effImps(),imps=[];
   while(imps.length<k){const x=rnd(n);if(!imps.includes(x))imps.push(x)}
   S.round={word:p[0],decoy:p[1],imps,first:rnd(n),result:null,gains:[]};
-  S.roundNo++;S.seen=[];S.picks=[];S.revealed=false;S.screen='dash';draw();
+  S.roundNo++;S.looks=S.players.map(()=>0);S.seen=[];S.picks=[];S.revealed=false;S.screen='dash';draw();
 }
 function award(kind,why){
   const r=S.round,pl=S.players,k=r.imps.length,imp=k>1?'Imposters':'Imposter';
@@ -161,29 +183,30 @@ function award(kind,why){
 function winner(){const m=Math.max(...S.players.map(p=>p.score));return m>=S.target?S.players.filter(p=>p.score===m):null}
 
 function topbar(right){
-  return `<div class="topbar"><span class="t">Round ${S.roundNo}</span>${right||'<button class="ghost small" data-act="quit">Quit</button>'}</div>`;
+  return `<div class="topbar"><span class="t">Round ${S.roundNo}</span>${right||(S.screen==='dash'?'<span class="row"><button class="ghost small" data-act="snd">Sound '+(S.sound?'on':'off')+'</button><button class="ghost small" data-act="quit">Quit</button></span>':'<button class="ghost small" data-act="quit">Quit</button>')}</div>`;
 }
 
 function draw(){
   const r=S.round,pl=S.players;let h='';
   if(S.screen==='setup'){
     h+=`<div class="screen stack" style="gap:18px"><div style="padding-top:12px"><h1>Odd One Out</h1><p class="muted" style="margin-top:8px">One phone on the table. Everyone knows the word except the imposter.</p></div>`;
-    h+=`<details><summary>How to play</summary><ol><li>Everyone taps their own name to see their word.</li><li>Take turns saying one word that hints at yours. Go around as many times as you like.</li><li>Talk it out, then point at who you think is the imposter.</li><li>A caught imposter gets one guess at the real word.</li></ol></details>`;
-    h+=`<div class="stack"><div><div class="label">Players (${MIN} to ${MAX})</div><p class="hint">List them in the order you sit.</p></div>`;
-    S.names.forEach((n,i)=>{h+=`<div class="row">${av(i)}<input class="grow" type="text" maxlength="14" data-name="${i}" placeholder="Player ${i+1}" value="${esc(n)}" aria-label="Player ${i+1} name">${S.names.length>MIN?`<button class="ghost small" data-act="rm" data-i="${i}" aria-label="Remove player ${i+1}">Remove</button>`:''}</div>`});
+    h+=`<details><summary>How to play</summary><ol><li>Everyone taps their own name to see their word. Each look is counted and plays that player’s own sound.</li><li>Take turns saying one word that hints at yours. Go around as many times as you like.</li><li>Talk it out, then point at who you think is the imposter.</li><li>A caught imposter gets one guess at the real word.</li></ol></details>`;
+    h+=`<div class="stack"><div><div class="label">Players (${MIN} to ${MAX})</div><p class="hint">List them in the order you sit. Tap a circle to hear that player’s reveal sound.</p></div>`;
+    S.names.forEach((n,i)=>{h+=`<div class="row"><button class="avbtn" data-act="prev" data-i="${i}" aria-label="Hear the reveal sound for player ${i+1}">${av(i)}</button><input class="grow" type="text" maxlength="14" data-name="${i}" placeholder="Player ${i+1}" value="${esc(n)}" aria-label="Player ${i+1} name">${S.names.length>MIN?`<button class="ghost small" data-act="rm" data-i="${i}" aria-label="Remove player ${i+1}">Remove</button>`:''}</div>`});
     if(S.names.length<MAX)h+=`<button class="ghost" data-act="add">Add player</button>`;
     h+=`</div>`;
     if(S.names.length>=5)h+=`<div><div class="label">Imposters</div><div class="seg"><button data-act="imps" data-v="1" aria-pressed="${S.impCount===1}">1 imposter</button><button data-act="imps" data-v="2" aria-pressed="${S.impCount===2}">2 imposters</button></div><p class="hint" style="margin-top:6px">${S.impCount===2?'The two imposters won’t know each other.':'Classic mode.'}</p></div>`;
     h+=`<div><div class="label">What the imposter’s card shows</div><div class="seg"><button data-act="mode" data-v="near" aria-pressed="${S.mode==='near'}">A similar word</button><button data-act="mode" data-v="blank" aria-pressed="${S.mode==='blank'}">No word</button></div><p class="hint" style="margin-top:6px">${S.mode==='near'?'Imposters know their role and get a close word to bluff with.':'Hard mode: imposters must guess the word from the clues.'}</p></div>`;
+    h+=`<div><div class="label">Reveal sounds</div><div class="seg"><button data-act="sndset" data-v="1" aria-pressed="${S.sound}">On</button><button data-act="sndset" data-v="0" aria-pressed="${!S.sound}">Off</button></div><p class="hint" style="margin-top:6px">Every player has their own sound, so the table can hear who is looking at a word.</p></div>`;
     h+=`<div><div class="label">Points to win</div><div class="seg">${[3,5,7].map(v=>`<button data-act="target" data-v="${v}" aria-pressed="${S.target===v}">${v}</button>`).join('')}</div></div></div>`;
     h+=`<div class="dock"><button class="primary" data-act="start">Start game</button></div>`;
   }
   else if(S.screen==='dash'){
     const k=r.imps.length,left=pl.length-S.seen.length;
     h+=topbar();
-    h+=`<div class="screen stack"><div><h2>Tap your name to see your word</h2><p class="muted" style="margin-top:6px">${k>1?'2 imposters':'1 imposter'} among ${pl.length} players. You can look again any time.</p></div>`;
+    h+=`<div class="screen stack"><div><h2>Tap your name to see your word</h2><p class="muted" style="margin-top:6px">${k>1?'2 imposters':'1 imposter'} among ${pl.length} players. You can look again, but every look is counted${S.sound?' and plays your sound':''}.</p></div>`;
     h+=`<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${pl.length}" aria-valuenow="${S.seen.length}"><i style="width:${S.seen.length/pl.length*100}%"></i></div>`;
-    h+=`<div class="tiles">${pl.map((p,i)=>{const s=S.seen.includes(i);return `<button class="tile ${s?'seen':''}" data-act="open" data-i="${i}">${av(i)}<span class="nm">${esc(p.name)}</span><span class="st">${s?'Seen your word':'Tap to look'}</span></button>`}).join('')}</div>`;
+    h+=`<div class="tiles">${pl.map((p,i)=>{const s=S.seen.includes(i);return `<button class="tile ${s?'seen':''}" data-act="open" data-i="${i}">${av(i)}<span class="nm">${esc(p.name)}</span><span class="st ${S.looks[i]>=3?'warn':''}">${S.looks[i]?'Looked '+S.looks[i]+(S.looks[i]===1?' time':' times'):'Tap to look'}</span></button>`}).join('')}</div>`;
     h+=`<div class="card"><p><b>${esc(pl[r.first].name)}</b> starts the clues.</p><p class="muted" style="margin-top:4px">Go around the table, one word each, as many times as you like.</p></div></div>`;
     h+=`<div class="dock"><button class="primary" data-act="tovote" ${left?'disabled':''}>${left?(left===1?'1 player hasn’t looked yet':left+' players haven’t looked yet'):'Everyone’s ready, go to vote'}</button></div>`;
   }
@@ -222,11 +245,13 @@ function draw(){
     if(w)h+=`<div class="hero win"><span class="k">Game over</span><h2>${w.map(x=>esc(x.name)).join(' and ')} ${w.length>1?'win':'wins'}</h2><p>First to ${S.target} points.</p></div>`;
     h+=`<div class="hero ${res.crew?'crew':'imp'}"><span class="k">Round ${S.roundNo} result</span><h2>${esc(res.title)}</h2><p>${esc(res.sub)}</p></div>`;
     h+=`<div class="card"><div class="split"><div><p class="hint">Secret word</p><p class="bigword">${esc(r.word)}</p></div>${S.mode==='near'?`<div><p class="hint">Imposter card</p><p class="bigword">${esc(r.decoy)}</p></div>`:''}</div></div>`;
+    const mx=Math.max(...S.looks);
+    if(mx>1)h+=`<div class="card"><p class="hint">Word watch</p><p><b>${nameList(S.looks.map((n,i)=>n===mx?i:-1).filter(i=>i>=0))}</b> looked ${mx} times, the most this round.</p></div>`;
     h+=`<h3>Standings</h3><div class="stack" style="gap:8px">`;
     const top=Math.max(...pl.map(p=>p.score));
     pl.map((p,i)=>({p,i})).sort((a,b)=>b.p.score-a.p.score||a.i-b.i).forEach(({p,i})=>{
       const rank=1+pl.filter(q=>q.score>p.score).length,imp=r.imps.includes(i),g=r.gains[i];
-      h+=`<div class="score ${p.score===top&&top>0?'lead':''}"><div class="top"><span class="rank">${rank}</span>${av(i,'sm')}<div class="who"><span>${esc(p.name)}</span><span class="role ${imp?'imp':''}">${imp?'Was the imposter':'Crew'}</span></div>${g>0?`<span class="chip">+${g}</span>`:''}<b>${p.score}</b></div><div class="bar"><i style="width:${Math.min(100,p.score/S.target*100)}%"></i></div></div>`;
+      h+=`<div class="score ${p.score===top&&top>0?'lead':''}"><div class="top"><span class="rank">${rank}</span>${av(i,'sm')}<div class="who"><span>${esc(p.name)}</span><span class="role ${imp?'imp':''}">${imp?'Was the imposter':'Crew'}, looked ${S.looks[i]} ${S.looks[i]===1?'time':'times'}</span></div>${g>0?`<span class="chip">+${g}</span>`:''}<b>${p.score}</b></div><div class="bar"><i style="width:${Math.min(100,p.score/S.target*100)}%"></i></div></div>`;
     });
     h+=`</div></div><div class="dock">`;
     h+=w?`<button class="primary" data-act="again">Play again, same players</button><button class="ghost" data-act="setup">Change players</button>`:`<button class="primary" data-act="next">Next round</button>`;
@@ -247,7 +272,10 @@ $.addEventListener('click',e=>{
   else if(a==='target'){S.target=+v;save();draw();}
   else if(a==='start')startGame();
   else if(a==='open'){S.peekIdx=i;S.revealed=false;S.screen='reveal';draw();}
-  else if(a==='peek'){S.revealed=true;if(!S.seen.includes(S.peekIdx))S.seen.push(S.peekIdx);buzz(15);draw();}
+  else if(a==='peek'){S.revealed=true;if(!S.seen.includes(S.peekIdx))S.seen.push(S.peekIdx);S.looks[S.peekIdx]=(S.looks[S.peekIdx]||0)+1;playSound(S.peekIdx);buzz(15);draw();}
+  else if(a==='prev'){playSound(i,true);}
+  else if(a==='snd'){S.sound=!S.sound;save();draw();}
+  else if(a==='sndset'){S.sound=v==='1';save();draw();if(S.sound)playSound(0,true);}
   else if(a==='close'){S.revealed=false;S.screen='dash';draw();}
   else if(a==='tovote'){S.picks=[];S.screen='vote';draw();}
   else if(a==='toggle'){const k=S.round.imps.length,x=S.picks.indexOf(i);if(x>=0)S.picks.splice(x,1);else{if(S.picks.length>=k)S.picks.shift();S.picks.push(i);}draw();}
