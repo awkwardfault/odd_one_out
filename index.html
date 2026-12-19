@@ -696,19 +696,63 @@
         animation: rise .25s ease-out
       }
     }
-  .word .big{text-transform:capitalize}
-    .word .big.long{font-size:1.4rem;line-height:1.3;font-weight:700;text-transform:none}
-    .bigword{text-transform:capitalize}
-    .bigword.long{font-size:1rem;line-height:1.3;font-weight:700;text-transform:none}
-  @keyframes tumble{0%{transform:rotate(-14deg) translateY(0)}25%{transform:rotate(12deg) translateY(-8px)}50%{transform:rotate(-10deg) translateY(0)}75%{transform:rotate(16deg) translateY(-6px)}100%{transform:rotate(-14deg) translateY(0)}}
-    @media (prefers-reduced-motion:no-preference){.die.rolling{animation:tumble .3s linear infinite}}
+
+    .word .big {
+      text-transform: capitalize
+    }
+
+    .word .big.long {
+      font-size: 1.4rem;
+      line-height: 1.3;
+      font-weight: 700;
+      text-transform: none
+    }
+
+    .bigword {
+      text-transform: capitalize
+    }
+
+    .bigword.long {
+      font-size: 1rem;
+      line-height: 1.3;
+      font-weight: 700;
+      text-transform: none
+    }
+
+    @keyframes tumble {
+      0% {
+        transform: rotate(-14deg) translateY(0)
+      }
+
+      25% {
+        transform: rotate(12deg) translateY(-8px)
+      }
+
+      50% {
+        transform: rotate(-10deg) translateY(0)
+      }
+
+      75% {
+        transform: rotate(16deg) translateY(-6px)
+      }
+
+      100% {
+        transform: rotate(-14deg) translateY(0)
+      }
+    }
+
+    @media (prefers-reduced-motion:no-preference) {
+      .die.rolling {
+        animation: tumble .3s linear infinite
+      }
+    }
   </style>
 </head>
 
 <body>
   <main id="app"></main>
   <script>
-    const WORDS_URL = 'data/odd_one_out_words_5000_reviewed.json';
+    const WORDS_URL = 'data/odd_one_out_words_5000.json';
     const FALLBACK = [
       { word_a: 'coffee', word_b_groups: [{ word_b: 'tea' }], hint: 'Hot drinks people have at breakfast or in a cafe.' },
       { word_a: 'guitar', word_b_groups: [{ word_b: 'ukulele' }], hint: 'Stringed instruments played at home or in a band.' },
