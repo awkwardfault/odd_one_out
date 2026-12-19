@@ -768,6 +768,13 @@
         WORDS = e; S.wordsMsg = { ok: true, n: e.length };
       }).catch(err => { S.wordsMsg = { ok: false, why: (err && err.message) || 'request failed' } }).then(() => { if (S.screen === 'home') draw() }));
     }
+    const installHint = () => {
+      const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const standalone = navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+      let gone = false; try { gone = localStorage.getItem('ooo-ios-hint') === '1' } catch (e) { }
+      if (!ios || standalone || gone || S.hintGone) return '';
+      return `<div class="card row" style="gap:12px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 15V3M8 7l4-4 4 4M5 11v9h14v-9"/></svg><p class="grow" style="font-size:.95rem">Install this game: tap <b>Share</b> in Safari, then <b>Add to Home Screen</b>.</p><button class="ghost small" data-act="hintx">Got it</button></div>`;
+    };
     const wordsLine = () => {
       const m = S.wordsMsg, u = new URL(WORDS_URL, location.href).href;
       if (!m) return '<p class="hint">Loading words…</p>';
@@ -967,7 +974,7 @@
       const r = S.round, pl = S.players; let h = '';
       if (S.net === 'guest' && S.screen === 'guess') { $.innerHTML = topbar() + '<div class="screen stack"><span class="tag imp">Imposter caught</span><h2>One last guess</h2><p class="muted">The imposter says the word out loud. The host records the result.</p></div>'; return }
       if (S.screen === 'home') {
-        h += `<div class="screen stack" style="gap:14px;padding-top:12px"><h1>Odd One Out</h1><p class="muted">Everyone knows the word except the imposter.</p><div class="card"><h3>Classic</h3><p class="muted">One phone, passed around the table.</p></div><div class="card"><h3>Room</h3><p class="muted">Everyone plays on their own phone with a 4-letter room code.</p></div>${wordsLine()}${S.err ? `<p style="color:var(--coral)">${esc(S.err)}</p>` : ''}</div><div class="dock"><button class="primary" data-act="classic">Play classic</button><button class="mint" data-act="roomgo">Play in a room</button></div>`;
+        h += `<div class="screen stack" style="gap:14px;padding-top:12px"><h1>Odd One Out</h1><p class="muted">Everyone knows the word except the imposter.</p><div class="card"><h3>Classic</h3><p class="muted">One phone, passed around the table.</p></div><div class="card"><h3>Room</h3><p class="muted">Everyone plays on their own phone with a 4-letter room code.</p></div>${wordsLine()}${installHint()}${S.err ? `<p style="color:var(--coral)">${esc(S.err)}</p>` : ''}</div><div class="dock"><button class="primary" data-act="classic">Play classic</button><button class="mint" data-act="roomgo">Play in a room</button></div>`;
       }
       else if (S.screen === 'room') {
         h += `<div class="screen stack"><h2>Play in a room</h2><p class="muted">One person creates a room. Everyone else joins with its code.</p><input type="text" id="myname" maxlength="14" placeholder="Your name" value="${esc(S.myName || '')}" aria-label="Your name"><button class="primary" data-act="create">Create a room</button><div class="row"><input class="grow" type="text" id="code" maxlength="4" placeholder="Room code" value="${esc(S.codeIn || '')}" aria-label="Room code" autocapitalize="characters"><button class="mint" data-act="join">Join</button></div><p style="color:var(--coral)">${esc(S.err || '')}</p></div><div class="dock"><button class="ghost" data-act="home">Back</button></div>`;
@@ -1073,6 +1080,7 @@
       else if (a === 'snd') { S.sound = !S.sound; save(); draw(); }
       else if (a === 'sndset') { S.sound = v === '1'; save(); draw(); if (S.sound) playSound(0, true); }
       else if (a === 'close') { S.revealed = false; S.screen = 'dash'; if (S.net === 'guest' && S.lastPub) applyPub(S.lastPub); draw(); }
+      else if (a === 'hintx') { S.hintGone = true; try { localStorage.setItem('ooo-ios-hint', '1') } catch (e) { } draw(); }
       else if (a === 'classic') { S.net = null; S.err = ''; S.screen = 'setup'; draw(); }
       else if (a === 'roomgo') { S.err = ''; S.screen = 'room'; draw(); }
       else if (a === 'home') { leave(); S.err = ''; S.screen = 'home'; draw(); }
