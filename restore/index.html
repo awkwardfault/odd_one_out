@@ -690,26 +690,47 @@
         animation: rise .25s ease-out
       }
     }
+  .word .big{text-transform:capitalize}
+    .word .big.long{font-size:1.4rem;line-height:1.3;font-weight:700;text-transform:none}
+    .bigword{text-transform:capitalize}
+    .bigword.long{font-size:1rem;line-height:1.3;font-weight:700;text-transform:none}
+  @keyframes tumble{0%{transform:rotate(-14deg) translateY(0)}25%{transform:rotate(12deg) translateY(-8px)}50%{transform:rotate(-10deg) translateY(0)}75%{transform:rotate(16deg) translateY(-6px)}100%{transform:rotate(-14deg) translateY(0)}}
+    @media (prefers-reduced-motion:no-preference){.die.rolling{animation:tumble .3s linear infinite}}
   </style>
 </head>
 
 <body>
   <main id="app"></main>
   <script>
-    const PAIRS = [
-      ["Coffee", "Tea"], ["Pizza", "Flatbread"], ["Cat", "Fox"], ["Guitar", "Ukulele"], ["Beach", "Lake"],
-      ["Doctor", "Nurse"], ["Football", "Rugby"], ["Bicycle", "Scooter"], ["Rain", "Drizzle"], ["Castle", "Palace"],
-      ["Sofa", "Armchair"], ["Burger", "Sandwich"], ["River", "Stream"], ["Piano", "Keyboard"], ["Soccer", "Futsal"],
-      ["Moon", "Sun"], ["Jacket", "Hoodie"], ["Cinema", "Theatre"], ["Chocolate", "Caramel"], ["Train", "Tram"],
-      ["Lion", "Tiger"], ["Pasta", "Noodles"], ["Novel", "Diary"], ["Wedding", "Birthday"], ["Mango", "Peach"],
-      ["School", "University"], ["Bus", "Taxi"], ["Pillow", "Cushion"], ["Ice cream", "Frozen yogurt"], ["Mountain", "Hill"],
-      ["Pen", "Marker"], ["Pilot", "Driver"], ["Lipstick", "Lip balm"], ["Soup", "Stew"], ["Camera", "Phone"],
-      ["Horse", "Donkey"], ["Spoon", "Ladle"], ["Rice", "Couscous"], ["Bakery", "Cafe"], ["Fireworks", "Sparklers"]
+    const WORDS_URL = 'data/odd_one_out_words_5000.json';
+    const FALLBACK = [
+      { word_a: 'coffee', word_b_groups: [{ word_b: 'tea' }], hint: 'Hot drinks people have at breakfast or in a cafe.' },
+      { word_a: 'guitar', word_b_groups: [{ word_b: 'ukulele' }], hint: 'Stringed instruments played at home or in a band.' },
+      { word_a: 'train', word_b_groups: [{ word_b: 'tram' }], hint: 'Public transport that runs on rails.' },
+      { word_a: 'pizza', word_b_groups: [{ word_b: 'flatbread' }], hint: 'Baked dough dishes served hot, often with toppings.' },
+      { word_a: 'cat', word_b_groups: [{ word_b: 'fox' }], hint: 'Furry four-legged animals with pointed ears.' }
     ];
+    let WORDS = FALLBACK, wordsP = null;
+    function loadWords() {
+      return wordsP || (wordsP = fetch(WORDS_URL).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() }).then(d => {
+        const e = (d.entries || []).filter(x => x.word_a && x.word_b_groups && x.word_b_groups.length);
+        if (!e.length) throw new Error('the file has no usable entries');
+        WORDS = e; S.wordsMsg = { ok: true, n: e.length };
+      }).catch(err => { S.wordsMsg = { ok: false, why: (err && err.message) || 'request failed' } }).then(() => { if (S.screen === 'home') draw() }));
+    }
+    const wordsLine = () => {
+      const m = S.wordsMsg, u = new URL(WORDS_URL, location.href).href;
+      if (!m) return '<p class="hint">Loading words…</p>';
+      if (m.ok) return `<p class="hint">${m.n.toLocaleString()} words loaded</p>`;
+      return `<p class="hint" style="color:var(--coral)">Couldn’t load the word list (${esc(m.why)}). Only 5 built-in words will appear. ${location.protocol === 'file:' ? 'Open the game from your website or a local server, not by double-clicking the file.' : 'Tried: ' + esc(u)}</p>`;
+    };
+    loadWords();
+    const MODES = [['easy', 'Easy'], ['med', 'Medium'], ['hard', 'Hard']];
+    const modeHint = () => ({ easy: 'Imposters get a short explanation of what the word is about.', med: 'Imposters get a related word as a hint.', hard: 'Imposters get nothing, and the dice never picks them to start.' })[S.mode];
     const COLORS = ['#ff5c7a', '#5ce1b9', '#ffd166', '#6cb4ff', '#c79bff', '#ff9a5c', '#9be564', '#ff8fd8'];
     const MAX = 8, MIN = 4;
-    let S = { screen: 'home', net: null, me: 0, eye: [], lobby: [], code: '', err: '', names: ['', '', '', ''], mode: 'near', target: 5, impCount: 1, players: [], round: null, used: [], roundNo: 0, peekIdx: 0, revealed: false, seen: [], looks: [], sound: true, picks: [] };
-    try { const sv = JSON.parse(localStorage.getItem('ooo3') || 'null'); if (sv && Array.isArray(sv.names)) { S.names = sv.names.slice(0, MAX); while (S.names.length < MIN) S.names.push(''); S.mode = sv.mode || 'near'; S.target = sv.target || 5; S.impCount = sv.impCount || 1; S.sound = sv.sound !== false; } } catch (e) { }
+    let S = { screen: 'home', net: null, me: 0, eye: [], lobby: [], code: '', err: '', names: ['', '', '', ''], mode: 'med', target: 5, impCount: 1, players: [], round: null, used: [], roundNo: 0, peekIdx: 0, revealed: false, seen: [], looks: [], sound: true, picks: [] };
+    try { const sv = JSON.parse(localStorage.getItem('ooo3') || 'null'); if (sv && Array.isArray(sv.names)) { S.names = sv.names.slice(0, MAX); while (S.names.length < MIN) S.names.push(''); S.mode = ({ near: 'med', blank: 'hard' })[sv.mode] || sv.mode || 'med'; S.target = sv.target || 5; S.impCount = sv.impCount || 1; S.sound = sv.sound !== false; } } catch (e) { }
     function save() { try { localStorage.setItem('ooo3', JSON.stringify({ names: S.names, mode: S.mode, target: S.target, impCount: S.impCount, sound: S.sound })) } catch (e) { } }
     let AC = null;
     function audio() { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) { } return AC }
@@ -746,15 +767,16 @@
     function leave() { S.net = null; try { peer && peer.destroy() } catch (e) { } peer = null; conns = {}; S.me = 0; S.priv = null; S.revealed = false }
     function setLobby(n) { S.lobby = n; S.players = n.map(x => ({ name: x, score: 0 })) }
     function sendLobby() { Object.values(conns).forEach(c => c.send({ t: 'lobby', names: S.lobby })) }
-    function snap() { const r = S.round, sc = S.screen === 'scores'; return Object.assign({ screen: S.screen, roundNo: S.roundNo, players: S.players, looks: S.looks, seen: S.seen, target: S.target, mode: S.mode, first: r ? r.first : -1, k: r ? r.imps.length : 1, pk: S.pk || 0, pi: S.pi }, sc ? { word: r.word, decoy: r.decoy, imps: r.imps, gains: r.gains, result: r.result } : {}) }
+    function snap() { const r = S.round, sc = S.screen === 'scores'; return Object.assign({ screen: S.screen, roundNo: S.roundNo, players: S.players, looks: S.looks, seen: S.seen, target: S.target, mode: S.mode, first: r ? r.first : -1, k: r ? r.imps.length : 1, pk: S.pk || 0, pi: S.pi }, sc ? { word: r.word, decoy: r.decoy, hint: r.hint, imps: r.imps, gains: r.gains, result: r.result } : {}) }
     function bcast() { if (S.net !== 'host') return; const m = { t: 's', s: snap() }; Object.values(conns).forEach(c => c.send(m)) }
     function applyPub(p) {
-      if (p.roundNo !== S.roundNo) { S.priv = null; S.revealed = false; S.eye = [] }
+      if (S.rolling && p.first >= 0) { S.rolling = false; rollLand() }
+      if (p.roundNo !== S.roundNo) { S.priv = null; S.revealed = false; S.eye = []; S.rolling = false }
       if (p.screen === 'vote' && S.screen !== 'vote') { S.picks = []; S.voted = false }
       if (p.pk > (S.pk || 0) && p.pi !== S.me) playSound(p.pi);
       S.lastPub = p; const pr = S.priv, im = pr && pr.imp;
       Object.assign(S, { players: p.players, looks: p.looks, seen: p.seen, target: p.target, mode: p.mode, roundNo: p.roundNo, pk: p.pk });
-      S.round = { first: p.first, gains: p.gains, result: p.result, word: p.word || (pr && pr.word), decoy: p.decoy || (pr && pr.decoy), imps: p.imps || (im ? [S.me] : []).concat(Array(p.k - (im ? 1 : 0)).fill(-1)) };
+      S.round = { first: p.first, gains: p.gains, result: p.result, word: p.word || (pr && pr.word), decoy: p.decoy || (pr && pr.decoy), hint: p.hint || (pr && pr.hint), imps: p.imps || (im ? [S.me] : []).concat(Array(p.k - (im ? 1 : 0)).fill(-1)) };
       if (!(S.screen === 'reveal' && p.screen === 'dash')) S.screen = p.screen;
     }
     function ensurePeer(ok) {
@@ -803,11 +825,12 @@
       else if (m.t === 'lobby') { setLobby(m.names); S.screen = 'lobby'; draw() }
       else if (m.t === 'full') { leave(); S.err = 'That room is full or already playing.'; S.screen = 'room'; draw() }
       else if (m.t === 'priv') { S.priv = m; S.revealed = true; applyPub(S.lastPub); draw() }
+      else if (m.t === 'roll') { startRoll(true) }
       else if (m.t === 's') { applyPub(m.s); if (S.screen !== 'reveal') draw() }
     }
     function hostPeek(i) {
       const r = S.round; if (!S.seen.includes(i)) S.seen.push(i); S.looks[i]++; S.pk = (S.pk || 0) + 1; S.pi = i; playSound(i);
-      conns[i].send({ t: 'priv', word: r.word, decoy: r.decoy, imp: r.imps.includes(i) }); bcast(); if (S.screen === 'dash') draw();
+      conns[i].send({ t: 'priv', word: r.word, decoy: r.decoy, hint: r.hint, imp: r.imps.includes(i) }); bcast(); if (S.screen === 'dash') draw();
     }
     function checkVotes() {
       const v = Object.values(S.votes); if (v.length < S.players.length) return;
@@ -817,19 +840,56 @@
       S.picks = o.slice(0, k).map(x => x[1]); const hit = S.picks.filter(x => r.imps.includes(x)).length;
       if (hit === k) { S.screen = 'guess'; bcast(); draw() } else award('survived', hit ? 'partial' : 'wrong');
     }
-    async function bnTr(w) { try { const r = await fetch('https://api.mymemory.translated.net/get?q=' + encodeURIComponent(w) + '&langpair=en|bn'); const j = await r.json(); return j.responseStatus == 200 ? j.responseData.translatedText : '' } catch (e) { return '' } }
+    let BN_DICT = {}; const BN_CACHE = {};
+    fetch('data/bengali_words.json').then(r => r.ok ? r.json() : {}).then(d => { BN_DICT = d || {} }).catch(() => { });
+    async function bnTr(w) {
+      const k = w.toLowerCase().trim();
+      if (BN_DICT[k]) return BN_DICT[k];
+      if (BN_CACHE[k]) return BN_CACHE[k];
+      const tries = [
+        async () => { const r = await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=bn&dt=t&q=' + encodeURIComponent(k)); const j = await r.json(); return j[0].map(x => x[0]).join('') },
+        async () => { const r = await fetch('https://lingva.ml/api/v1/en/bn/' + encodeURIComponent(k)); const j = await r.json(); return j.translation }
+      ];
+      for (const f of tries) {
+        try {
+          let t = ((await f()) || '').trim();
+          if (!/\s/.test(k)) t = t.replace(/[।.]+$/, '');
+          if (/[\u0980-\u09FF]/.test(t)) return BN_CACHE[k] = t;
+        } catch (e) { }
+      }
+      return '';
+    }
+    function rollTick() { if (!S.sound) return; const c = audio(); if (!c) return; const t = c.currentTime + .01; tone(500 + rnd(500), t, .04, 'square', null, .06); tone(120 + rnd(80), t, .06, 'triangle', null, .15) }
+    function rollLand() { if (!S.sound) return; const c = audio(); if (!c) return; const t = c.currentTime + .02; tone(160, t, .2, 'sine', 55, .5); tone(659, t + .12, .3, 'sine', null, .2); tone(880, t + .2, .4, 'sine', null, .2) }
+    function startRoll(remote) {
+      if (S.rolling || !S.round || S.round.first >= 0) return;
+      audio(); S.rolling = true; if (S.screen === 'dash') draw();
+      if (!remote && S.net === 'host') Object.values(conns).forEach(c => c.send({ t: 'roll' }));
+      let d = 45;
+      const step = () => {
+        if (!S.rolling) return;
+        const el = document.querySelector('.die'); if (el) el.textContent = 1 + rnd(S.players.length);
+        rollTick(); d *= 1.16;
+        if (d < 250) setTimeout(step, d);
+        else if (!remote) {
+          let f; do { f = rnd(S.players.length) } while (S.mode === 'hard' && S.round.imps.includes(f));
+          S.round.first = f; S.rolling = false; rollLand(); bcast(); if (S.screen === 'dash') draw();
+        } else setTimeout(() => { if (S.rolling) { S.rolling = false; if (S.screen === 'dash') draw() } }, 3000);
+      };
+      step();
+    }
     function startGame() {
       S.players = S.names.map((n, i) => ({ name: (n.trim() || 'Player ' + (i + 1)), score: 0 }));
-      S.roundNo = 0; save(); keepAwake(); newRound();
+      S.roundNo = 0; save(); keepAwake(); loadWords().then(newRound);
     }
     function newRound() {
-      let i; do { i = rnd(PAIRS.length) } while (S.used.includes(i) && S.used.length < PAIRS.length);
-      S.used.push(i); if (S.used.length >= PAIRS.length) S.used = [];
-      const p = PAIRS[i].slice(); if (Math.random() < .5) p.reverse();
+      let i; do { i = rnd(WORDS.length) } while (S.used.includes(i) && S.used.length < WORDS.length);
+      S.used.push(i); if (S.used.length >= WORDS.length) S.used = [];
+      const e = WORDS[i], wb = e.word_b_groups[rnd(e.word_b_groups.length)].word_b;
       const n = S.players.length, k = effImps(), imps = [];
       while (imps.length < k) { const x = rnd(n); if (!imps.includes(x)) imps.push(x) }
-      S.round = { word: p[0], decoy: p[1], imps, first: -1, result: null, gains: [] };
-      S.roundNo++; S.looks = S.players.map(() => 0); S.seen = []; S.picks = []; S.eye = []; S.votes = {}; S.revealed = false; S.screen = 'dash'; bcast(); draw();
+      S.round = { word: e.word_a, decoy: wb, hint: e.hint, imps, first: -1, result: null, gains: [] };
+      S.roundNo++; S.looks = S.players.map(() => 0); S.seen = []; S.picks = []; S.eye = []; S.votes = {}; S.rolling = false; S.revealed = false; S.screen = 'dash'; bcast(); draw();
     }
     function award(kind, why) {
       const r = S.round, pl = S.players, k = r.imps.length, imp = k > 1 ? 'Imposters' : 'Imposter';
@@ -857,7 +917,7 @@
       const r = S.round, pl = S.players; let h = '';
       if (S.net === 'guest' && S.screen === 'guess') { $.innerHTML = topbar() + '<div class="screen stack"><span class="tag imp">Imposter caught</span><h2>One last guess</h2><p class="muted">The imposter says the word out loud. The host records the result.</p></div>'; return }
       if (S.screen === 'home') {
-        h += `<div class="screen stack" style="gap:14px;padding-top:12px"><h1>Odd One Out</h1><p class="muted">Everyone knows the word except the imposter.</p><div class="card"><h3>Classic</h3><p class="muted">One phone, passed around the table.</p></div><div class="card"><h3>Room</h3><p class="muted">Everyone plays on their own phone with a 4-letter room code.</p></div>${S.err ? `<p style="color:var(--coral)">${esc(S.err)}</p>` : ''}</div><div class="dock"><button class="primary" data-act="classic">Play classic</button><button class="mint" data-act="roomgo">Play in a room</button></div>`;
+        h += `<div class="screen stack" style="gap:14px;padding-top:12px"><h1>Odd One Out</h1><p class="muted">Everyone knows the word except the imposter.</p><div class="card"><h3>Classic</h3><p class="muted">One phone, passed around the table.</p></div><div class="card"><h3>Room</h3><p class="muted">Everyone plays on their own phone with a 4-letter room code.</p></div>${wordsLine()}${S.err ? `<p style="color:var(--coral)">${esc(S.err)}</p>` : ''}</div><div class="dock"><button class="primary" data-act="classic">Play classic</button><button class="mint" data-act="roomgo">Play in a room</button></div>`;
       }
       else if (S.screen === 'room') {
         h += `<div class="screen stack"><h2>Play in a room</h2><p class="muted">One person creates a room. Everyone else joins with its code.</p><input type="text" id="myname" maxlength="14" placeholder="Your name" value="${esc(S.myName || '')}" aria-label="Your name"><button class="primary" data-act="create">Create a room</button><div class="row"><input class="grow" type="text" id="code" maxlength="4" placeholder="Room code" value="${esc(S.codeIn || '')}" aria-label="Room code" autocapitalize="characters"><button class="mint" data-act="join">Join</button></div><p style="color:var(--coral)">${esc(S.err || '')}</p></div><div class="dock"><button class="ghost" data-act="home">Back</button></div>`;
@@ -867,7 +927,7 @@
         h += `<div class="screen stack"><div><span class="tag">Room code</span><h1 style="letter-spacing:.12em;margin-top:8px">${esc(S.code || '')}</h1><p class="muted">Friends join with this code. ${n} in the room.</p></div><div class="stack" style="gap:8px">${S.lobby.map((nm, i) => `<div class="score"><div class="top">${av(i)}<span>${esc(nm)}${i === S.me ? ' (you)' : ''}</span></div></div>`).join('')}</div>`;
         if (host) {
           if (n >= 5) h += `<div><div class="label">Imposters</div>${seg('imps', [[1, '1 imposter'], [2, '2 imposters']], S.impCount)}</div>`;
-          h += `<div><div class="label">Imposter card</div>${seg('mode', [['near', 'Similar word'], ['blank', 'No word']], S.mode)}</div><div><div class="label">Points to win</div>${seg('target', [[3, 3], [5, 5], [7, 7]], S.target)}</div>`;
+          h += `<div><div class="label">Difficulty</div>${seg('mode', MODES, S.mode)}<p class="hint" style="margin-top:6px">${modeHint()}</p></div><div><div class="label">Points to win</div>${seg('target', [[3, 3], [5, 5], [7, 7]], S.target)}</div>`;
         }
         h += `</div><div class="dock">${host ? `<button class="primary" data-act="rstart" ${n < MIN ? 'disabled' : ''}>${n < MIN ? 'Need ' + (MIN - n) + ' more players' : 'Start game'}</button>` : '<button class="primary" disabled>Waiting for the host</button>'}<button class="ghost" data-act="quit">Leave</button></div>`;
       }
@@ -879,7 +939,7 @@
         if (S.names.length < MAX) h += `<button class="ghost" data-act="add">Add player</button>`;
         h += `</div>`;
         if (S.names.length >= 5) h += `<div><div class="label">Imposters</div><div class="seg"><button data-act="imps" data-v="1" aria-pressed="${S.impCount === 1}">1 imposter</button><button data-act="imps" data-v="2" aria-pressed="${S.impCount === 2}">2 imposters</button></div><p class="hint" style="margin-top:6px">${S.impCount === 2 ? 'The two imposters won’t know each other.' : 'Classic mode.'}</p></div>`;
-        h += `<div><div class="label">What the imposter’s card shows</div><div class="seg"><button data-act="mode" data-v="near" aria-pressed="${S.mode === 'near'}">A similar word</button><button data-act="mode" data-v="blank" aria-pressed="${S.mode === 'blank'}">No word</button></div><p class="hint" style="margin-top:6px">${S.mode === 'near' ? 'Imposters know their role and get a close word to bluff with.' : 'Hard mode: imposters must guess the word from the clues.'}</p></div>`;
+        h += `<div><div class="label">Difficulty</div>${seg('mode', MODES, S.mode)}<p class="hint" style="margin-top:6px">${modeHint()}</p></div>`;
         h += `<div><div class="label">Reveal sounds</div><div class="seg"><button data-act="sndset" data-v="1" aria-pressed="${S.sound}">On</button><button data-act="sndset" data-v="0" aria-pressed="${!S.sound}">Off</button></div><p class="hint" style="margin-top:6px">Every player has their own sound, so the table can hear who is looking at a word.</p></div>`;
         h += `<div><div class="label">Points to win</div><div class="seg">${[3, 5, 7].map(v => `<button data-act="target" data-v="${v}" aria-pressed="${S.target === v}">${v}</button>`).join('')}</div></div></div>`;
         h += `<div class="dock"><button class="primary" data-act="start">Start game</button><button class="ghost" data-act="home">Back</button></div>`;
@@ -890,7 +950,7 @@
         h += `<div class="screen stack"><div><h2>Tap your name to see your word</h2><p class="muted" style="margin-top:6px">${k > 1 ? '2 imposters' : '1 imposter'} among ${pl.length} players. You can look again, but every look is counted${S.sound ? ' and plays your sound' : ''}.</p></div>`;
         h += `<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${pl.length}" aria-valuenow="${S.seen.length}"><i style="width:${S.seen.length / pl.length * 100}%"></i></div>`;
         h += `<div class="tiles">${pl.map((p, i) => { const s = S.seen.includes(i); const oth = S.net && i !== S.me, n = S.looks[i] || 0; return `<div class="tw"><button class="tile ${s ? 'seen' : ''}" data-act="open" data-i="${i}" ${oth ? 'disabled' : ''}>${av(i)}<span class="nm">${esc(p.name)}</span><span class="st">${oth ? (s ? 'Has looked' : 'Not yet') : s ? 'Seen your word' : 'Tap to look'}</span></button><span class="eye ${n >= 3 ? 'warn' : ''}" role="img" aria-label="${esc(p.name)} looked ${n} ${n === 1 ? 'time' : 'times'}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><b>${n}</b></span></div>` }).join('')}</div>`;
-        h += r.first < 0 ? `<div class="card"><p><b>Who starts the clues?</b></p><button class="mint" style="margin-top:10px;width:100%" data-act="roll" ${S.net === 'guest' ? 'disabled' : ''}>Roll the dice</button></div></div>` : `<div class="card row"><span class="die">${r.first + 1}</span><div><p><b>${esc(pl[r.first].name)}</b> starts the clues.</p><p class="muted" style="margin-top:4px">One word each, as many times as you like.</p></div></div></div>`;
+        h += S.rolling ? `<div class="card row"><span class="die rolling">?</span><div><p><b>Rolling…</b></p><p class="muted" style="margin-top:4px">Who gets to start the clues?</p></div></div></div>` : r.first < 0 ? `<div class="card"><p><b>Who starts the clues?</b></p><button class="mint" style="margin-top:10px;width:100%" data-act="roll" ${S.net === 'guest' ? 'disabled' : ''}>Roll the dice</button></div></div>` : `<div class="card row"><span class="die">${r.first + 1}</span><div><p><b>${esc(pl[r.first].name)}</b> starts the clues.</p><p class="muted" style="margin-top:4px">One word each, as many times as you like.${S.mode === 'hard' ? ' On Hard, the starter is never an imposter.' : ''}</p></div></div></div>`;
         h += `<div class="dock"><button class="primary" data-act="tovote" ${left || S.net === 'guest' ? 'disabled' : ''}>${S.net === 'guest' ? 'The host starts the vote' : left ? (left === 1 ? '1 player hasn’t looked yet' : left + ' players haven’t looked yet') : 'Everyone’s ready, go to vote'}</button></div>`;
       }
       else if (S.screen === 'reveal') {
@@ -902,9 +962,10 @@
         } else {
           let big, sub, tag;
           if (!isImp) { big = r.word; tag = `<span class="tag">You know the word</span>`; sub = `There ${k > 1 ? 'are ' + k + ' imposters' : 'is 1 imposter'} among you. Give clues that fit without saying it.`; }
-          else if (S.mode === 'near') { big = r.decoy; tag = `<span class="tag imp">You are the imposter</span>`; sub = `This word is close to the real one, but not the same. ${k > 1 ? 'There are 2 imposters and you won’t know who the other is.' : 'Blend in.'}`; }
+          else if (S.mode === 'easy') { big = r.hint; tag = `<span class="tag imp">You are the imposter</span>`; sub = `You don’t get the word, only this explanation of what it’s about. ${k > 1 ? 'There are 2 imposters and you won’t know who the other is.' : 'Blend in.'}`; }
+          else if (S.mode === 'med') { big = r.decoy; tag = `<span class="tag imp">You are the imposter</span>`; sub = `This word is close to the real one, but not the same. ${k > 1 ? 'There are 2 imposters and you won’t know who the other is.' : 'Blend in.'}`; }
           else { big = 'No word'; tag = `<span class="tag imp">You are the imposter</span>`; sub = `Work out the word from the clues. ${k > 1 ? 'There are 2 imposters and you won’t know who the other is.' : 'Blend in.'}`; }
-          h += `<div class="center screen"><p class="muted">${esc(p.name)}, this is yours</p><div class="word flip ${isImp ? 'imp' : ''}">${tag}<div class="big">${esc(big)}</div><div class="sub">${sub}</div></div>${big === 'No word' ? '' : `<button class="ghost small" data-act="bn" data-w="${esc(big)}">Translate to Bengali</button>`}</div>`;
+          h += `<div class="center screen"><p class="muted">${esc(p.name)}, this is yours</p><div class="word flip ${isImp ? 'imp' : ''}">${tag}<div class="big${S.mode === 'easy' && isImp ? ' long' : ''}">${esc(big)}</div><div class="sub">${sub}</div></div>${big === 'No word' ? '' : `<button class="ghost small" data-act="bn" data-w="${esc(big)}">Translate to Bengali</button>`}</div>`;
           h += `<div class="dock"><button class="primary" data-act="close">Hide it</button></div>`;
         }
       }
@@ -927,7 +988,7 @@
         h += `<div class="screen stack">`;
         if (w) h += `<div class="hero win"><span class="k">Game over</span><h2>${w.map(x => esc(x.name)).join(' and ')} ${w.length > 1 ? 'win' : 'wins'}</h2><p>First to ${S.target} points.</p></div>`;
         h += `<div class="hero ${res.crew ? 'crew' : 'imp'}"><span class="k">Round ${S.roundNo} result</span><h2>${esc(res.title)}</h2><p>${esc(res.sub)}</p></div>`;
-        h += `<div class="card"><div class="split"><div><p class="hint">Secret word</p><p class="bigword">${esc(r.word)}</p></div>${S.mode === 'near' ? `<div><p class="hint">Imposter card</p><p class="bigword">${esc(r.decoy)}</p></div>` : ''}</div></div>`;
+        h += `<div class="card"><div class="split"><div><p class="hint">Secret word</p><p class="bigword">${esc(r.word)}</p></div>${S.mode === 'med' ? `<div><p class="hint">Imposter card</p><p class="bigword">${esc(r.decoy)}</p></div>` : S.mode === 'easy' ? `<div><p class="hint">Imposter hint</p><p class="bigword long">${esc(r.hint)}</p></div>` : ''}</div></div>`;
         const mx = Math.max(...S.looks);
         if (mx > 1) h += `<div class="card"><p class="hint">Word watch</p><p><b>${nameList(S.looks.map((n, i) => n === mx ? i : -1).filter(i => i >= 0))}</b> looked ${mx} times, the most this round.</p></div>`;
         h += `<h3>Standings</h3><div class="stack" style="gap:8px">`;
@@ -940,8 +1001,10 @@
         h += S.net === 'guest' ? '<button class="primary" disabled>Waiting for the host</button>' : w ? `<button class="primary" data-act="again">Play again, same players</button><button class="ghost" data-act="setup">Change players</button>` : `<button class="primary" data-act="next">Next round</button>`;
         h += `</div>`;
       }
+      const same = S.screen === S.lastDrawn, y = window.scrollY;
       $.innerHTML = h;
-      window.scrollTo(0, 0);
+      window.scrollTo(0, same ? y : 0);
+      S.lastDrawn = S.screen;
     }
 
     $.addEventListener('input', e => { const i = e.target.dataset.name; if (i !== undefined) { S.names[+i] = e.target.value; save(); const a = e.target.parentElement.querySelector('.av'); if (a) a.textContent = (e.target.value.trim().charAt(0) || '?').toUpperCase(); } });
@@ -966,7 +1029,7 @@
       else if (a === 'create') create();
       else if (a === 'join') join();
       else if (a === 'rstart') { S.names = S.lobby.slice(); startGame(); }
-      else if (a === 'roll') { S.round.first = rnd(S.players.length); bcast(); draw(); }
+      else if (a === 'roll') { startRoll(false); }
       else if (a === 'bn') { b.textContent = '…'; b.lang = 'bn'; bnTr(b.dataset.w).then(t => { b.textContent = t || 'Translation unavailable' }); }
       else if (a === 'tovote') { S.picks = []; S.votes = {}; S.voted = false; S.screen = 'vote'; bcast(); draw(); }
       else if (a === 'toggle') { const k = S.round.imps.length, x = S.picks.indexOf(i); if (x >= 0) S.picks.splice(x, 1); else { if (S.picks.length >= k) S.picks.shift(); S.picks.push(i); } draw(); }

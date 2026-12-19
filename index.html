@@ -8,6 +8,12 @@
   <link rel="icon" type="image/png" href="image/favicon.png">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2a1a5e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="image/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Odd One Out">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="A pass-and-play word imposter game for 4 to 8 players on one phone.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -702,7 +708,7 @@
 <body>
   <main id="app"></main>
   <script>
-    const WORDS_URL = 'data/odd_one_out_words_5000.json';
+    const WORDS_URL = 'data/odd_one_out_words_5000_reviewed.json';
     const FALLBACK = [
       { word_a: 'coffee', word_b_groups: [{ word_b: 'tea' }], hint: 'Hot drinks people have at breakfast or in a cafe.' },
       { word_a: 'guitar', word_b_groups: [{ word_b: 'ukulele' }], hint: 'Stringed instruments played at home or in a band.' },
@@ -1042,6 +1048,9 @@
       else if (a === 'quit') { if (confirm('Leave this game?')) { const was = S.net; leave(); S.screen = was ? 'home' : 'setup'; draw(); } }
     });
     draw();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
   </script>
 </body>
 
